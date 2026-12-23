@@ -116,6 +116,30 @@ echo -n "最近一次时间="; logread | grep "uwsgi-luci: Bus error" | tail -1 
 - `brutal`、`nft_fullcone`、`nft_flow_offload`、`tcp_bbr`、`r8125` 均应在 `lsmod` 中。
 - `tcp_congestion_control = bbr`，`fw4 -q check` 返回 OK，nft ruleset 含 `fullcone` 与 `flow add @ft`。
 
+### 3.6 nlbwmon 流量统计（已安装时）
+
+首次启动时，`95-nlbwmon-buffer` 将未设置或仍为 512 KiB 的 Netlink 接收缓冲区调到 4 MiB，保留其他自定义值。内核上限由 `99-custom-nlbwmon.conf` 设为 16 MiB。
+
+在路由器上执行以下只读检查，间隔至少一个刷新周期（默认 30 秒）再执行一次。
+
+```sh
+uci -q get 'nlbwmon.@nlbwmon[0].netlink_buffer_size'
+cat /proc/sys/net/core/rmem_max
+for pid in $(pidof nlbwmon); do
+    echo "PID $pid"
+    tr '\0' ' ' < "/proc/$pid/cmdline"
+    echo
+    for fd in /proc/"$pid"/fd/*; do
+        inode=$(readlink "$fd" | sed -n 's/^socket:\[\([0-9]*\)\]$/\1/p')
+        [ -n "$inode" ] || continue
+        awk -v i="$inode" '$2 == 12 && $10 == i {print "inode=" i, "Drops=" $9}' /proc/net/netlink
+    done
+done
+logread | grep -E 'nlbwmon.*(Netlink receive failure|Unable to dump conntrack)' | tail -5
+```
+
+正常情况下只有一个由 procd 管理的实例，默认启动参数包含 `-b 4194304`。对比同一 socket 的 `Drops`，确认计数没有增加，日志没有新增接收失败。若发现额外的 `nlbwmon -h` 进程，先核对来源。查询统计使用 `nlbw -c show`，避免手动启动第二个守护进程。
+
 ---
 
 ## 4. 已知问题与对照

@@ -1,0 +1,11 @@
+#!/bin/sh
+
+# 部分机型未安装 nlbwmon，保留升级时已有的自定义缓冲区大小。
+uci -q get 'nlbwmon.@nlbwmon[0]' >/dev/null || exit 0
+case "$(uci -q get 'nlbwmon.@nlbwmon[0].netlink_buffer_size')" in
+    ''|524288)
+        uci set 'nlbwmon.@nlbwmon[0].netlink_buffer_size=4194304' || exit 1
+        ;;
+esac
+
+exit 0
